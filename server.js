@@ -145,6 +145,12 @@ const server = http.createServer(async (req, res) => {
         fs.writeFileSync(path.join(REPORTS, id + ".json"), JSON.stringify(snap)); pruneReports();
         return json(res, 200, { id, path: "/r/" + id });
       }
+      if (p === "/api/reset" && req.method === "POST") {
+        const t = now();
+        state.acts.forEach((a) => { a.status = "Não iniciada"; a.pct = 0; a.realIni = ""; a.realFim = ""; a.upd = t; });
+        state.cfg.disc.forEach((d) => { d.c = 0; }); state.cfg.upd = t;
+        persist(); broadcast(); return json(res, 200, { ok: true });
+      }
       if (p === "/api/config" && req.method === "PUT") {
         const b = await body(req);
         if ("aviso" in b) state.cfg.aviso = str(b.aviso, 240);

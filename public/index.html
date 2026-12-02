@@ -156,6 +156,7 @@ footer{font-size:11px}
     <label>Aviso / mensagem do turno (aparece no topo)<input id="avisoIn" style="min-width:260px" maxlength="240"></label>
     <button class="btn-g" id="bAviso">Publicar aviso</button>
     <button class="btn-l" id="bAdd">+ Nova atividade</button>
+    <button class="btn-r" id="bReset">↺ Zerar andamento</button>
     
   </div>
 
@@ -347,6 +348,12 @@ $("bAdd").onclick=async()=>{const b=$("bAdd");if(!token){flash(b,"Entre como adm
   const grupo=$("fG").value||(groups()[0]||"Geral");
   try{await api("POST","/api/act",{grupo});}catch(e){flash(b,"Erro",true);}};
 
+$("bReset").onclick=async()=>{const b=$("bReset");
+  if(!token){flash(b,"Entre como admin",true);return;}
+  if(!b.dataset.ok){b.dataset.ok="1";b.textContent="Confirmar: zerar tudo?";setTimeout(()=>{delete b.dataset.ok;b.textContent="↺ Zerar andamento"},5000);return;}
+  delete b.dataset.ok;b.textContent="Zerando…";
+  try{await api("POST","/api/reset");b.textContent="Zerado ✓";}catch(e){b.textContent="Erro";}
+  setTimeout(()=>{b.textContent="↺ Zerar andamento"},1500);};
 /* ---------- admin login ---------- */
 let token=null;try{token=sessionStorage.getItem("tk")}catch(e){}
 async function api(method,url,data){
