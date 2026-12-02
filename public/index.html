@@ -194,11 +194,17 @@ footer{font-size:11px}
   <h3>Relatório de andamento</h3>
   <pre class="rep" id="repTxt"></pre>
   <div class="msg" id="repMsg"></div>
+  <div id="repShare" style="display:none;background:var(--gl);border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
+    <div style="font-size:12px;font-weight:700;color:var(--gd)">Dashboard gerado — link para compartilhar:</div>
+    <input id="repUrl" readonly style="width:100%;margin:6px 0">
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a id="repWa" class="btn-g" target="_blank" rel="noopener" style="text-decoration:none;border-radius:8px;padding:8px 14px;font-weight:700">Enviar no WhatsApp</a><button class="btn-l" id="repCpU">Copiar link</button><a id="repOpen" class="btn-l" target="_blank" rel="noopener" style="text-decoration:none;border-radius:8px;padding:8px 14px;font-weight:700;border:1px solid var(--line)">Abrir</a></div>
+  </div>
   <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
     <button class="btn-l" id="repX">Fechar</button>
     <button class="btn-l" id="repDl">Baixar .txt</button>
     <button class="btn-l" id="repCsv">Baixar .csv</button>
-    <button class="btn-g" id="repCp">Copiar texto</button>
+    <button class="btn-l" id="repCp">Copiar texto</button>
+    <button class="btn-g" id="repDash">📊 Gerar dashboard (link)</button>
   </div>
 </div></div>
 
@@ -390,7 +396,18 @@ function csv(){
   sorted().forEach(a=>rows.push([a.grupo,a.nome,a.ini,a.fim,a.status,a.pct||0,a.realIni,a.realFim,isLate(a)?"Sim":"Não",a.obs].map(q).join(";")));
   return "﻿"+rows.join("\r\n");
 }
-$("bRep").onclick=()=>{$("repTxt").textContent=report();$("repMsg").textContent="";$("mRep").classList.add("on");};
+$("bRep").onclick=()=>{$("repTxt").textContent=report();$("repMsg").textContent="";$("repShare").style.display="none";$("mRep").classList.add("on");};
+$("repDash").onclick=async()=>{const m=$("repMsg"),b=$("repDash");
+  if(!token){m.className="msg err";m.textContent="Entre em 🔒 Admin para gerar o dashboard compartilhável.";return;}
+  b.disabled=true;m.className="msg";m.textContent="Gerando dashboard…";
+  try{const r=await api("POST","/api/report");const url=location.origin+r.path;
+    $("repUrl").value=url;$("repOpen").href=url;
+    const msg="📋 Relatório de andamento – "+($("titulo").textContent||"Parada")+"\n"+url;
+    $("repWa").href="https://wa.me/?text="+encodeURIComponent(msg);
+    $("repShare").style.display="block";m.textContent="Dashboard gerado ✓";
+  }catch(e){m.className="msg err";m.textContent="Não foi possível gerar. Entre novamente como admin.";}
+  b.disabled=false;};
+$("repCpU").onclick=async()=>{const m=$("repMsg");try{await navigator.clipboard.writeText($("repUrl").value);m.className="msg";m.textContent="Link copiado ✓";}catch(e){$("repUrl").select();m.textContent="Selecione e copie o link.";}};
 $("repX").onclick=()=>$("mRep").classList.remove("on");
 $("repCp").onclick=async()=>{const m=$("repMsg");try{await navigator.clipboard.writeText($("repTxt").textContent);m.className="msg";m.textContent="Copiado ✓";}catch(e){m.className="msg err";m.textContent="Não foi possível copiar automaticamente: selecione o texto acima e copie.";}};
 function dlSave(name,data){const m=$("repMsg");try{const u=URL.createObjectURL(new Blob([data],{type:"text/plain;charset=utf-8"}));const l=document.createElement("a");l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);m.className="msg";m.textContent="Arquivo gerado ✓";}catch(e){m.className="msg err";m.textContent="Não foi possível baixar. Use “Copiar texto”.";}}

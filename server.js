@@ -4,6 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { render: renderReport } = require("./report");
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
@@ -30,6 +31,18 @@ function persist() {
   fs.renameSync(tmp, DB_FILE);
 }
 const now = () => new Date().toISOString();
+const REPORTS = path.join(DATA_DIR, "reports");
+fs.mkdirSync(REPORTS, { recursive: true });
+function brt() {
+  const o = {}; new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })
+    .formatToParts(new Date()).forEach((p) => { o[p.type] = p.value; });
+  const hh = Number(o.hour) % 24, mm = Number(o.minute);
+  return { date: `${o.year}-${o.month}-${o.day}`, min: hh * 60 + mm, label: `${o.day}/${o.month}/${o.year} às ${String(hh).padStart(2, "0")}h${o.minute}` };
+}
+function pruneReports() {
+  const f = fs.readdirSync(REPORTS).filter((x) => x.endsWith(".json")).map((x) => ({ x, t: fs.statSync(path.join(REPORTS, x)).mtimeMs })).sort((a, b) => b.t - a.t);
+  f.slice(200).forEach((e) => { try { fs.unlinkSync(path.join(REPORTS, e.x)); } catch {} });
+}
 
 /* ---------- SSE ---------- */
 const clients = new Set();
@@ -104,6 +117,14 @@ const server = http.createServer(async (req, res) => {
       if (!pwOk(b.password)) { tries.get(ip).push(Date.now()); return json(res, 401, { error: "Senha incorreta." }); }
       return json(res, 200, { token: makeToken() });
     }
+    let rm;
+    if ((rm = p.match(/^\/r\/([a-f0-9]{10})$/)) && req.method === "GET") {
+      try {
+        const snap = JSON.parse(fs.readFileSync(path.join(REPORTS, rm[1] + ".json"), "utf8"));
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+        return res.end(renderReport(snap));
+      } catch { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }); return res.end("Relatório não encontrado."); }
+    }
     if (p.startsWith("/api/")) {
       if (!checkToken(req)) return json(res, 401, { error: "Sessão expirada. Entre novamente." });
       let m;
@@ -117,6 +138,12 @@ const server = http.createServer(async (req, res) => {
         if (i < 0) return json(res, 404, { error: "Atividade não encontrada." });
         if (req.method === "PUT") { Object.assign(state.acts[i], cleanActPatch(await body(req)), { upd: now() }); persist(); broadcast(); return json(res, 200, state.acts[i]); }
         if (req.method === "DELETE") { state.acts.splice(i, 1); persist(); broadcast(); return json(res, 200, { ok: true }); }
+      }
+      if (p === "/api/report" && req.method === "POST") {
+        const t = brt(), id = crypto.randomBytes(5).toString("hex");
+        const snap = { id, at: now(), nowDate: t.date, nowMin: t.min, label: t.label, cfg: JSON.parse(JSON.stringify(state.cfg)), acts: JSON.parse(JSON.stringify(state.acts)) };
+        fs.writeFileSync(path.join(REPORTS, id + ".json"), JSON.stringify(snap)); pruneReports();
+        return json(res, 200, { id, path: "/r/" + id });
       }
       if (p === "/api/config" && req.method === "PUT") {
         const b = await body(req);
